@@ -1,0 +1,26 @@
+schema: '2.0'
+stages:
+  prepare:
+    cmd: python src/run_pipeline.py
+    deps:
+    - path: data/raw/clients.csv
+      hash: md5
+      md5: 4506a8e98bc1bdee6e8fbbcfbfcd6827
+      size: 361162
+    - path: src/pipeline.py
+      hash: md5
+      md5: f44677726db62e39715ccb0ca9129d15
+      size: 1349
+    - path: src/run_pipeline.py
+      hash: md5
+      md5: 674a57bd6034f3cd3c93210d5237a07b
+      size: 800
+    - path: src/schema.py
+      hash: md5
+      md5: 5fecb57ac5b3878dc77b22c40f3618dc
+      size: 1078
+    outs:
+    - path: data/processed/clients_clean.csv
+      hash: md5
+      md5: 3a3710ef6ad8881603bc46497232fca7
+      size: 358215
