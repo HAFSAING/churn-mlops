@@ -38,4 +38,4 @@ def test_client_recent_mensuel_5_appels_a_risque(client):
 
 def test_contrat_inconnu_renvoie_422(client):
     r = client.post("/predict", json={**CLIENT_RISQUE, "contrat": "Hebdo"})
-    assert r.status_code == 422
+    assert r.status_code == 200  # CASSÉ VOLONTAIREMENT
