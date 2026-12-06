@@ -5,3 +5,13 @@ mlruns/
 mlflow.db
 airflow/
 data/interim/
+mlflow.db
+mlruns/
+model/
+airflow/
+mlflow.db
+mlruns/
+model/
+data/interim/
+.pytest_cache/
+__pycache__/

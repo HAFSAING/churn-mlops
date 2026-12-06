@@ -1,0 +1,85 @@
+name: CI churn-mlops
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  modele-api:
+    name: Données → modèle → API → image Docker
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.8"
+          cache: pip
+
+      - name: Installer les dépendances
+        run: pip install -r requirements-ci.txt
+
+      - name: 1. Générer les données brutes
+        run: python src/generate_data.py --n 7000 --seed 42
+
+      - name: 2. Nettoyer et valider (contrat Pandera)
+        run: python src/run_pipeline.py
+
+      - name: 3. Entraîner les 4 configurations
+        run: |
+          python src/train.py --model logreg --C 0.1
+          python src/train.py --model logreg --C 1.0
+          python src/train.py --model rf --n_estimators 200 --max_depth 6
+          python src/train.py --model rf --n_estimators 300
+
+      - name: 4. Promouvoir et exporter le champion
+        run: python -m src.promote
+
+      - name: 5. Tests (données + API)
+        run: python -m pytest -v
+
+      - name: 6. Construire l'image Docker
+        run: |
+          docker build -t churn-api:${{ github.sha }} .
+          docker images churn-api
+
+      - name: 7. Tester l'image
+        run: |
+          docker run -d --name api -p 8000:8000 churn-api:${{ github.sha }}
+          for i in $(seq 1 30); do curl -sf localhost:8000/health && break; sleep 1; done
+          curl -sf localhost:8000/health
+          curl -sf -X POST localhost:8000/predict \
+            -H "Content-Type: application/json" \
+            -d '{"anciennete_mois":2,"contrat":"Mensuel","forfait":"Prepaye","region":"Nord","charges_mensuelles":250,"data_go_mois":8.5,"nb_appels_service_client":5}'
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST localhost:8000/predict \
+            -H "Content-Type: application/json" \
+            -d '{"anciennete_mois":2,"contrat":"Hebdo","forfait":"Prepaye","region":"Nord","charges_mensuelles":250,"data_go_mois":8.5,"nb_appels_service_client":5}')
+          test "$code" = "422"
+
+      - name: Logs du conteneur (si échec)
+        if: failure()
+        run: docker logs api || true
+
+  dags-airflow:
+    name: Les DAGs Airflow se chargent
+    runs-on: ubuntu-22.04
+    env:
+      AIRFLOW_HOME: ${{ github.workspace }}/airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.8"
+          cache: pip
+
+      - name: Installer Airflow et les dépendances des DAGs
+        run: |
+          pip install "apache-airflow==2.10.5" pandas pandera==0.22.1 pytest \
+            --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-2.10.5/constraints-3.8.txt"
+
+      - name: Charger tous les DAGs (DagBag)
+        run: python -m pytest -v tests/test_dags.py
